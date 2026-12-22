@@ -1,0 +1,9 @@
+{
+  "name": "velvet-mask",
+  "version": "1.0.0",
+  "description": "7-Member Anonymous Task & Messaging Web App",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

@@ -1,0 +1,378 @@
+const params = new URLSearchParams(window.location.search);
+const token = params.get('token') || '';
+let appState = null;
+let composerMode = 'task'; // 'task' | 'chat'
+let selectedTargetId = '';
+let activeFilter = 'all';
+let deferredInstallPrompt = null;
+
+// Register PWA Service Worker
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById('installBtn').style.display = 'inline-block';
+});
+
+document.getElementById('installBtn').addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  document.getElementById('installBtn').style.display = 'none';
+});
+
+function headers() {
+  const h = { 'Content-Type': 'application/json' };
+  if (token) h['x-member-token'] = token;
+  return h;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2300);
+}
+
+function formatTime(iso) {
+  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function fetchState() {
+  const url = token ? `/api/state?token=${encodeURIComponent(token)}` : '/api/state';
+  const res = await fetch(url);
+  if (!res.ok) {
+    showToast('Invalid invite link');
+    return;
+  }
+  appState = await res.json();
+  if (!selectedTargetId && appState.members.length > 0) {
+    const other = appState.members.find(m => m.id !== appState.currentMember?.id);
+    selectedTargetId = other ? other.id : appState.members[0].id;
+  }
+  render();
+}
+
+function render() {
+  if (!appState) return;
+  const isAdmin = appState.currentMember?.role === 'admin';
+  const meName = appState.currentMember?.name || 'Player';
+
+  document.getElementById('subInfo').textContent = `You: ${meName} · ${appState.members.length}/${appState.maxMembers} Players · Admin-Blind`;
+  document.getElementById('playerCountBtn').textContent = `${appState.members.length}/${appState.maxMembers}`;
+  document.getElementById('viewerRoleText').textContent = isAdmin
+    ? 'You are Admin (still cannot see who sent tasks!)'
+    : `Playing as ${meName}`;
+
+  document.getElementById('lanUrlCode').textContent = appState.lanUrl || window.location.origin;
+  document.getElementById('addPlayerForm').style.display = isAdmin ? 'grid' : 'none';
+  document.getElementById('adminRoundControls').style.display = isAdmin ? 'flex' : 'none';
+  document.getElementById('addPlayerBtn').disabled = appState.members.length >= appState.maxMembers;
+
+  // Render target player pills for Give Task mode
+  const targetStrip = document.getElementById('targetStrip');
+  targetStrip.style.display = composerMode === 'task' ? 'flex' : 'none';
+  document.getElementById('vibeSelect').style.display = composerMode === 'task' ? 'inline-block' : 'none';
+  document.getElementById('composerInput').placeholder = composerMode === 'task'
+    ? 'Write a secret task for the selected player...'
+    : 'Send an anonymous whisper to the group...';
+
+  const targets = [
+    ...appState.members.map(m => ({
+      id: m.id,
+      label: m.id === appState.currentMember?.id ? `@${m.name} (You)` : `@${m.name}`
+    })),
+    { id: 'all', label: '@Everyone' }
+  ];
+  targetStrip.innerHTML = targets.map(t => `
+    <button type="button" class="target-chip ${selectedTargetId === t.id ? 'selected' : ''}" onclick="selectTarget('${t.id}')">
+      ${escapeHtml(t.label)}
+    </button>
+  `).join('');
+
+  // Render chat & task feed
+  const stream = document.getElementById('chatStream');
+  const shouldScroll = stream.scrollTop + stream.clientHeight >= stream.scrollHeight - 50;
+  const filtered = appState.feed.filter(item => {
+    if (activeFilter === 'tasks') return item.type === 'task';
+    if (activeFilter === 'pending') return item.type === 'task' && item.status !== 'Done';
+    if (activeFilter === 'done') return item.type === 'task' && item.status === 'Done';
+    return true;
+  });
+
+  stream.innerHTML = filtered.map(item => {
+    if (item.type === 'task') {
+      const nextStatus = item.status === 'Pending' ? 'Accepted' : item.status === 'Accepted' ? 'Done' : 'Pending';
+      const btnLabel = item.status === 'Pending' ? '⏳ Pending → Accept' : item.status === 'Accepted' ? '⚡ Accepted → Done ✓' : '✅ Completed';
+      return `
+        <article class="bubble task ${item.status === 'Done' ? 'done' : ''}">
+          <div class="bubble-top">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span class="sender-mask">${item.mask}</span>
+              <span>➜</span>
+              <span class="target-pill">🎯 For: ${escapeHtml(item.targetName)}</span>
+              <span class="vibe-pill">${item.vibe}</span>
+            </div>
+            <span class="time-txt">${formatTime(item.createdAt)}</span>
+          </div>
+          <div class="bubble-text">${escapeHtml(item.text)}</div>
+          <div class="bubble-actions">
+            <div class="react-group">
+              <button class="react-btn" onclick="reactItem('${item.id}', 'fire')">🔥 ${item.reactions?.fire || 0}</button>
+              <button class="react-btn" onclick="reactItem('${item.id}', 'laugh')">😂 ${item.reactions?.laugh || 0}</button>
+              <button class="react-btn" onclick="reactItem('${item.id}', 'clap')">👏 ${item.reactions?.clap || 0}</button>
+            </div>
+            <button class="status-btn ${item.status === 'Done' ? 'done-state' : ''}" onclick="updateTaskStatus('${item.id}', '${nextStatus}')">
+              ${btnLabel}
+            </button>
+          </div>
+          <div class="replies-box">
+            ${(item.replies || []).map(r => `<div class="reply-item">🎭 ${escapeHtml(r)}</div>`).join('')}
+            <form class="reply-form" onsubmit="sendReply(event, '${item.id}')">
+              <input type="text" placeholder="Reply anonymously..." required />
+              <button type="submit">Reply</button>
+            </form>
+          </div>
+        </article>
+      `;
+    }
+
+    return `
+      <article class="bubble chat">
+        <div class="bubble-top">
+          <span class="sender-mask">${item.mask} · Hidden</span>
+          <span class="time-txt">${formatTime(item.createdAt)}</span>
+        </div>
+        <div class="bubble-text">${escapeHtml(item.text)}</div>
+        <div class="bubble-actions">
+          <div class="react-group">
+            <button class="react-btn" onclick="reactItem('${item.id}', 'fire')">🔥 ${item.reactions?.fire || 0}</button>
+            <button class="react-btn" onclick="reactItem('${item.id}', 'laugh')">😂 ${item.reactions?.laugh || 0}</button>
+            <button class="react-btn" onclick="reactItem('${item.id}', 'clap')">👏 ${item.reactions?.clap || 0}</button>
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  if (shouldScroll) stream.scrollTop = stream.scrollHeight;
+
+  // Render players modal list
+  document.getElementById('playersList').innerHTML = appState.members.map(m => `
+    <div class="player-row">
+      <div>
+        <strong>#${m.slot} ${escapeHtml(m.name)}</strong>
+        <div style="color:#a69db8;font-size:11px;">${escapeHtml(m.contact)}</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        ${m.invitePath ? `<button class="mini-btn" type="button" onclick="openInviteCard('${m.id}')">📲 Invite</button>` : ''}
+        ${m.invitePath ? `<a class="mini-btn" href="${m.invitePath}" target="_blank">Open ↗</a>` : ''}
+        ${isAdmin && m.role !== 'admin' ? `<button class="mini-btn danger" type="button" onclick="removePlayer('${m.id}')">✕</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+window.selectTarget = (id) => {
+  selectedTargetId = id;
+  render();
+};
+
+function showInviteCard(member) {
+  if (!member || !member.invitePath) return;
+  const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  const baseUrl = isLocal ? (appState?.lanUrl || window.location.origin) : window.location.origin;
+  const fullUrl = `${baseUrl}${member.invitePath}`;
+  const isEmail = member.contact.includes('@');
+  const digits = member.contact.replace(/\D/g, '');
+  const waNumber = digits.length === 10 ? `91${digits}` : digits;
+  const msg = `🎭 Hey ${member.name}! You're invited to our Velvet Mask anonymous task game. Join with your private link: ${fullUrl}`;
+  const encodedMsg = encodeURIComponent(msg);
+
+  const waHref = !isEmail && waNumber
+    ? `https://wa.me/${waNumber}?text=${encodedMsg}`
+    : `https://wa.me/?text=${encodedMsg}`;
+
+  const smsOrMailBtn = isEmail
+    ? `<a class="invite-btn mail" href="mailto:${encodeURIComponent(member.contact)}?subject=${encodeURIComponent('🎭 Velvet Mask Game Invite')}&body=${encodedMsg}">📧 Send Email</a>`
+    : `<a class="invite-btn sms" href="sms:${encodeURIComponent(member.contact)}?body=${encodedMsg}">💬 Send SMS</a>`;
+
+  document.getElementById('inviteCardTitle').textContent = `🎉 Invite Ready for ${member.name}`;
+  document.getElementById('inviteCardUrl').textContent = fullUrl;
+  document.getElementById('inviteActions').innerHTML = `
+    <a class="invite-btn wa" href="${waHref}" target="_blank" rel="noopener">📲 Send on WhatsApp</a>
+    ${smsOrMailBtn}
+    <button type="button" class="invite-btn copy" onclick="copyInvite('${member.invitePath}')">📋 Copy Invite Link</button>
+  `;
+  document.getElementById('inviteCard').style.display = 'flex';
+}
+
+window.openInviteCard = (id) => {
+  const m = appState?.members?.find(x => x.id === id);
+  if (m) showInviteCard(m);
+};
+
+document.getElementById('closeInviteCardBtn').addEventListener('click', () => {
+  document.getElementById('inviteCard').style.display = 'none';
+});
+
+window.copyInvite = async (path) => {
+  const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  const baseUrl = isLocal ? (appState?.lanUrl || window.location.origin) : window.location.origin;
+  const full = `${baseUrl}${path}`;
+  await navigator.clipboard.writeText(full).catch(() => {});
+  showToast('Private player link copied!');
+};
+
+document.getElementById('copyLanBtn').addEventListener('click', async () => {
+  const url = appState?.lanUrl || window.location.origin;
+  await navigator.clipboard.writeText(url).catch(() => {});
+  showToast('Mobile Wi-Fi URL copied!');
+});
+
+document.getElementById('modeTaskBtn').addEventListener('click', () => {
+  composerMode = 'task';
+  document.getElementById('modeTaskBtn').classList.add('active');
+  document.getElementById('modeChatBtn').classList.remove('active');
+  render();
+});
+
+document.getElementById('modeChatBtn').addEventListener('click', () => {
+  composerMode = 'chat';
+  document.getElementById('modeChatBtn').classList.add('active');
+  document.getElementById('modeTaskBtn').classList.remove('active');
+  render();
+});
+
+document.getElementById('filterBar').addEventListener('click', (e) => {
+  if (!e.target.classList.contains('f-pill')) return;
+  document.querySelectorAll('.f-pill').forEach(b => b.classList.remove('active'));
+  e.target.classList.add('active');
+  activeFilter = e.target.dataset.filter;
+  render();
+});
+
+document.getElementById('openPlayersBtn').addEventListener('click', () => {
+  document.getElementById('playersModal').classList.add('open');
+});
+document.getElementById('closePlayersBtn').addEventListener('click', () => {
+  document.getElementById('playersModal').classList.remove('open');
+});
+
+document.getElementById('addPlayerForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const nameInput = document.getElementById('playerNameInput');
+  const contactInput = document.getElementById('playerContactInput');
+  const addedContact = contactInput.value.trim();
+  const res = await fetch('/api/members', {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({ name: nameInput.value.trim(), contact: addedContact })
+  });
+  const data = await res.json();
+  if (!res.ok) return showToast(data.error || 'Could not add player');
+  nameInput.value = '';
+  contactInput.value = '';
+  appState = data;
+  render();
+  const newest = [...appState.members].reverse().find(m => m.contact === addedContact) || appState.members[appState.members.length - 1];
+  showInviteCard(newest);
+  showToast('Player added! Tap WhatsApp / SMS / Copy below.');
+});
+
+window.removePlayer = async (id) => {
+  const res = await fetch(`/api/members/${id}`, { method: 'DELETE', headers: headers() });
+  if (res.ok) { appState = await res.json(); render(); }
+};
+
+document.getElementById('clearFeedBtn').addEventListener('click', async () => {
+  const res = await fetch('/api/feed/clear', { method: 'POST', headers: headers() });
+  if (res.ok) {
+    appState = await res.json();
+    render();
+    showToast('🧹 Feed cleared for a fresh round!');
+  }
+});
+
+document.getElementById('composerForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const input = document.getElementById('composerInput');
+  const text = input.value.trim();
+  if (!text) return;
+  const payload = composerMode === 'task'
+    ? { type: 'task', targetId: selectedTargetId, vibe: document.getElementById('vibeSelect').value, text }
+    : { type: 'chat', text };
+
+  const res = await fetch('/api/feed', {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify(payload)
+  });
+  if (res.ok) {
+    input.value = '';
+    appState = await res.json();
+    render();
+    if (composerMode === 'task') showToast('🎭 Task dropped anonymously!');
+  }
+});
+
+window.updateTaskStatus = async (id, status) => {
+  const res = await fetch(`/api/feed/${id}`, {
+    method: 'PATCH',
+    headers: headers(),
+    body: JSON.stringify({ status })
+  });
+  if (res.ok) {
+    appState = await res.json();
+    render();
+    if (status === 'Done') showToast('🎉 Task marked Done!');
+  }
+};
+
+window.sendReply = async (e, id) => {
+  e.preventDefault();
+  const input = e.target.querySelector('input');
+  const reply = input.value.trim();
+  if (!reply) return;
+  const res = await fetch(`/api/feed/${id}`, {
+    method: 'PATCH',
+    headers: headers(),
+    body: JSON.stringify({ reply })
+  });
+  if (res.ok) {
+    input.value = '';
+    appState = await res.json();
+    render();
+  }
+};
+
+window.reactItem = async (id, reaction) => {
+  const res = await fetch(`/api/feed/${id}/react`, {
+    method: 'POST',
+    headers: headers(),
+    body: JSON.stringify({ reaction })
+  });
+  if (res.ok) { appState = await res.json(); render(); }
+};
+
+const evtSource = new EventSource('/api/events');
+evtSource.onmessage = (e) => {
+  try {
+    const payload = JSON.parse(e.data);
+    if (payload.type === 'sync') fetchState();
+  } catch (_) {}
+};
+
+fetchState();

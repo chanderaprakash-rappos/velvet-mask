@@ -1,0 +1,18 @@
+{
+  "name": "Velvet Mask — Anonymous Task Game",
+  "short_name": "Velvet Mask",
+  "description": "7-8 player WhatsApp-style anonymous task & dare group game. Sender identity is hidden from everyone including Admin.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09080d",
+  "theme_color": "#09080d",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
