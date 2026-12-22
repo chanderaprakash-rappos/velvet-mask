@@ -41,49 +41,10 @@ function createInitialData() {
     groupName: 'Velvet Mask · Task Game',
     maxMembers: 8,
     members: [
-      { id: 'm1', name: 'Host', contact: 'host@velvetmask.app', role: 'admin', token: makeToken() },
-      { id: 'm2', name: 'Priya', contact: '+91 98765 43210', role: 'member', token: makeToken() },
-      { id: 'm3', name: 'Arun', contact: 'arun@mail.com', role: 'member', token: makeToken() },
-      { id: 'm4', name: 'Karthik', contact: '+91 91234 56789', role: 'member', token: makeToken() }
+      { id: 'm1', name: 'Host', contact: 'host@velvetmask.app', role: 'admin', token: makeToken() }
     ],
     // IMPORTANT: Zero sender attribution! No senderId, senderName, or senderContact is EVER stored.
-    feed: [
-      {
-        id: 'f1',
-        type: 'chat',
-        mask: MASKS[0],
-        text: 'Welcome to the Velvet Mask Task Game! Invite up to 8 players. Give tasks to anyone — nobody (not even the Admin) will ever know who assigned it! 🎭',
-        createdAt: new Date(Date.now() - 120000).toISOString(),
-        reactions: { fire: 2, laugh: 1, clap: 3 },
-        replies: []
-      },
-      {
-        id: 'f2',
-        type: 'task',
-        mask: '🎭 Secret Santa',
-        targetId: 'm2',
-        targetName: 'Priya',
-        vibe: '🔥 Dare',
-        text: 'Sing any Tamil/English chorus for 10 seconds in the next voice/group call!',
-        status: 'Pending',
-        createdAt: new Date(Date.now() - 60000).toISOString(),
-        reactions: { fire: 3, laugh: 4, clap: 1 },
-        replies: ['Haha good luck Priya! 😂']
-      },
-      {
-        id: 'f3',
-        type: 'task',
-        mask: '🎭 Secret Santa',
-        targetId: 'm3',
-        targetName: 'Arun',
-        vibe: '☕ Treat',
-        text: 'Sponsor evening tea/coffee for the squad this Friday!',
-        status: 'Accepted',
-        createdAt: new Date(Date.now() - 30000).toISOString(),
-        reactions: { fire: 2, laugh: 1, clap: 5 },
-        replies: []
-      }
-    ]
+    feed: []
   };
 }
 
