@@ -5,6 +5,9 @@ let composerMode = 'task'; // 'task' | 'chat'
 let selectedTargetId = '';
 let activeFilter = 'all';
 let deferredInstallPrompt = null;
+let lastKnownFeedIds = new Set();
+let isInitialLoad = true;
+let alertsEnabled = typeof Notification !== 'undefined' && Notification.permission === 'granted';
 
 // Register PWA Service Worker
 if ('serviceWorker' in navigator) {
@@ -63,19 +66,114 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-async function fetchState() {
-  const url = token ? `/api/state?token=${encodeURIComponent(token)}` : '/api/state';
-  const res = await fetch(url);
-  if (!res.ok) {
-    showToast('Invalid invite link');
+function updateNotifyBtn() {
+  const btn = document.getElementById('notifyBtn');
+  if (!btn) return;
+  if (typeof Notification === 'undefined') {
+    btn.style.display = 'none';
     return;
   }
-  appState = await res.json();
-  if (!selectedTargetId && appState.members.length > 0) {
-    const other = appState.members.find(m => m.id !== appState.currentMember?.id);
-    selectedTargetId = other ? other.id : appState.members[0].id;
+  if (Notification.permission === 'granted') {
+    btn.textContent = '🔔 On';
+    btn.classList.add('primary-outline');
+    alertsEnabled = true;
+  } else {
+    btn.textContent = '🔔 Alerts';
+    btn.classList.remove('primary-outline');
   }
-  render();
+}
+
+document.getElementById('notifyBtn').addEventListener('click', async () => {
+  if (typeof Notification === 'undefined') {
+    showToast('Pop-up notifications not supported on this browser');
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  updateNotifyBtn();
+  if (perm === 'granted') {
+    showToast('🔔 Pop-up notifications enabled!');
+    sendOsNotification('Secret Santa · Velvet Mask', 'You will now get pop-up alerts for new tasks and messages!');
+  } else {
+    showToast('Notifications blocked in browser settings');
+  }
+});
+
+function playPing() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, ctx.currentTime);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.19);
+  } catch (_) {}
+}
+
+async function sendOsNotification(title, body) {
+  if (!alertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && reg.showNotification) {
+        await reg.showNotification(title, { body, icon: '/icon.svg', badge: '/icon.svg', tag: 'velvet-mask-alert' });
+        return;
+      }
+    }
+    new Notification(title, { body, icon: '/icon.svg' });
+  } catch (_) {}
+}
+
+function notifyNewItems(newState) {
+  const incoming = (newState.feed || []).filter(item => !lastKnownFeedIds.has(item.id));
+  if (!isInitialLoad && incoming.length > 0) {
+    const latest = incoming[incoming.length - 1];
+    const myId = newState.currentMember?.id;
+    const isForMe = latest.type === 'task' && (latest.targetId === myId || latest.targetId === 'all');
+    const title = latest.type === 'task'
+      ? (isForMe ? '🎯 Secret Santa task for YOU!' : `🎯 New task for ${latest.targetName}`)
+      : '💬 New anonymous message';
+    showToast(title);
+    playPing();
+    sendOsNotification(title, latest.text);
+  }
+  lastKnownFeedIds = new Set((newState.feed || []).map(f => f.id));
+  isInitialLoad = false;
+}
+
+async function fetchState() {
+  try {
+    const url = token ? `/api/state?token=${encodeURIComponent(token)}` : '/api/state';
+    const res = await fetch(url);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      document.getElementById('subInfo').textContent = 'Invite link expired or invalid';
+      document.getElementById('chatStream').innerHTML = `
+        <div class="bubble" style="align-self:center; text-align:center; max-width:420px; margin-top:24px;">
+          <div style="font-weight:700; margin-bottom:6px; color:#b91c1c;">⚠️ Invite Link Expired or Invalid</div>
+          <div style="font-size:13px; color:#54656f; margin-bottom:12px;">
+            ${escapeHtml(err.error || 'Ask the group Host to send you a fresh invite link from "+ Invite / Manage Players".')}
+          </div>
+          <a href="/" class="status-btn" style="text-decoration:none; display:inline-block;">Open as Host / Retry</a>
+        </div>
+      `;
+      return;
+    }
+    const nextState = await res.json();
+    notifyNewItems(nextState);
+    appState = nextState;
+    if (!selectedTargetId && appState.members.length > 0) {
+      const other = appState.members.find(m => m.id !== appState.currentMember?.id);
+      selectedTargetId = other ? other.id : appState.members[0].id;
+    }
+    render();
+  } catch (_) {
+    document.getElementById('subInfo').textContent = 'Connection error — retrying...';
+  }
 }
 
 function render() {
@@ -442,8 +540,10 @@ const evtSource = new EventSource('/api/events');
 evtSource.onmessage = (e) => {
   try {
     const payload = JSON.parse(e.data);
-    if (payload.type === 'sync') fetchState();
+    if (payload.type === 'sync') updateNotifyBtn();
+fetchState();
   } catch (_) {}
 };
 
+updateNotifyBtn();
 fetchState();
