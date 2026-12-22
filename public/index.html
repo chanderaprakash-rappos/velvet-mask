@@ -6,81 +6,111 @@
   <meta name="theme-color" content="#ffffff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>🎭 Velvet Mask — 8-Player Anonymous Task Game</title>
+  <title>Velvet Mask — Anonymous Group Task & Chat</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Top WhatsApp-style Group Header -->
-    <header class="chat-header">
-      <div class="header-left">
-        <div class="avatar">🎭</div>
-        <div class="header-info">
-          <div class="title-row">
-            <h1>Velvet Mask</h1>
-            <span class="live-badge">● LIVE</span>
+  <div class="workspace">
+    <!-- Left Sidebar (Desktop Teams/WhatsApp Style) -->
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <div class="brand-lockup">
+          <div class="avatar">🎭</div>
+          <div>
+            <div class="brand-title">Velvet Mask</div>
+            <div class="brand-sub">Admin-Blind Group Game</div>
           </div>
-          <p class="sub-info" id="subInfo">Loading players... · Zero sender attribution</p>
         </div>
       </div>
 
-      <div class="header-actions">
-        <button class="icon-btn" id="installBtn" style="display:none;" title="Install Mobile/Desktop App">📲 App</button>
-        <button class="icon-btn gold-outline" id="openPlayersBtn">👥 <span id="playerCountBtn">0/8</span></button>
+      <div class="sidebar-section">
+        <div class="section-label">
+          <span>PLAYERS</span>
+          <span class="count-chip" id="sidebarCount">0 / 8</span>
+        </div>
+        <div class="sidebar-players" id="sidebarPlayers"></div>
+        <button type="button" class="sidebar-primary-btn" id="sidebarManageBtn">+ Invite / Manage Players</button>
       </div>
-    </header>
 
-    <!-- Quick Filter Bar -->
-    <div class="filter-bar" id="filterBar">
-      <button class="f-pill active" data-filter="all">All Feed</button>
-      <button class="f-pill" data-filter="tasks">🎯 Tasks Only</button>
-      <button class="f-pill" data-filter="pending">⏳ Pending</button>
-      <button class="f-pill" data-filter="done">✅ Completed</button>
-      <span class="blind-note">🔒 Sender hidden from all (even Admin)</span>
+      <div class="sidebar-footer">
+        <div class="privacy-box">
+          <strong>Zero Attribution</strong>
+          <p>Task senders & chat authors are stripped server-side. Even the Host cannot see who sent what.</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Chat & Task Area -->
+    <div class="app-shell">
+      <header class="chat-header">
+        <div class="header-left">
+          <div class="avatar mobile-only">🎭</div>
+          <div class="header-info">
+            <div class="title-row">
+              <h1># velvet-circle</h1>
+              <span class="live-badge">● Live</span>
+            </div>
+            <p class="sub-info" id="subInfo">Loading players...</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button class="icon-btn" id="installBtn" style="display:none;" title="Install App">Install App</button>
+          <button class="icon-btn primary-outline mobile-only" id="openPlayersBtn">Players (<span id="playerCountBtn">0/8</span>)</button>
+        </div>
+      </header>
+
+      <!-- Filter Bar -->
+      <div class="filter-bar" id="filterBar">
+        <button class="f-pill active" data-filter="all">All</button>
+        <button class="f-pill" data-filter="tasks">Tasks</button>
+        <button class="f-pill" data-filter="pending">Pending</button>
+        <button class="f-pill" data-filter="done">Completed</button>
+        <span class="blind-note">Identity hidden from all (including Host)</span>
+      </div>
+
+      <!-- Chat & Task Stream -->
+      <main class="chat-stream" id="chatStream"></main>
+
+      <!-- Bottom Composer -->
+      <footer class="composer">
+        <div class="composer-mode-row">
+          <button class="mode-pill active" id="modeTaskBtn" type="button">Assign Task</button>
+          <button class="mode-pill" id="modeChatBtn" type="button">Anonymous Chat</button>
+          <select id="vibeSelect" class="vibe-select">
+            <option value="Dare">Dare</option>
+            <option value="Challenge">Challenge</option>
+            <option value="Treat">Treat</option>
+            <option value="Fun">Fun</option>
+          </select>
+        </div>
+
+        <div class="target-strip" id="targetStrip"></div>
+
+        <form id="composerForm" class="composer-form">
+          <input id="composerInput" type="text" placeholder="Assign an anonymous task to the selected player..." autocomplete="off" required />
+          <button type="submit" class="send-btn" aria-label="Send">➤</button>
+        </form>
+      </footer>
     </div>
-
-    <!-- Main WhatsApp-style Chat & Task Stream -->
-    <main class="chat-stream" id="chatStream"></main>
-
-    <!-- Bottom Composer -->
-    <footer class="composer">
-      <div class="composer-mode-row">
-        <button class="mode-pill active" id="modeTaskBtn" type="button">🎯 Give Task</button>
-        <button class="mode-pill" id="modeChatBtn" type="button">💬 Anonymous Chat</button>
-        <select id="vibeSelect" class="vibe-select">
-          <option value="🔥 Dare">🔥 Dare</option>
-          <option value="🎯 Challenge">🎯 Challenge</option>
-          <option value="☕ Treat">☕ Treat</option>
-          <option value="✨ Fun">✨ Fun</option>
-        </select>
-      </div>
-
-      <!-- Target Player Picker (for Give Task mode) -->
-      <div class="target-strip" id="targetStrip"></div>
-
-      <form id="composerForm" class="composer-form">
-        <input id="composerInput" type="text" placeholder="Assign an anonymous task..." autocomplete="off" required />
-        <button type="submit" class="send-btn" aria-label="Send">➤</button>
-      </form>
-    </footer>
   </div>
 
-  <!-- Players & Mobile Invite Modal -->
+  <!-- Players & Invite Modal -->
   <div class="modal-backdrop" id="playersModal">
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h2>👥 Players (7–8 Max)</h2>
-          <p class="modal-sub" id="viewerRoleText">Viewing as Admin</p>
+          <h2>Group Players (Max 8)</h2>
+          <p class="modal-sub" id="viewerRoleText">Viewing as Host</p>
         </div>
         <button class="close-btn" id="closePlayersBtn">✕</button>
       </div>
 
       <div class="lan-box" id="lanBox">
-        <span>📱 <strong>Mobile / Wi-Fi URL:</strong> <code id="lanUrlCode">http://localhost:3000</code></span>
+        <span><strong>Mobile / Wi-Fi URL:</strong> <code id="lanUrlCode">http://localhost:3000</code></span>
         <button class="mini-btn" id="copyLanBtn" type="button">Copy</button>
       </div>
 
@@ -92,7 +122,7 @@
 
       <div class="invite-card" id="inviteCard" style="display:none;">
         <div class="invite-card-head">
-          <span id="inviteCardTitle">🎉 Invite Ready!</span>
+          <span id="inviteCardTitle">Invite Ready</span>
           <button type="button" class="mini-btn" id="closeInviteCardBtn">✕</button>
         </div>
         <p class="invite-card-url" id="inviteCardUrl"></p>
@@ -101,9 +131,9 @@
 
       <div class="players-list" id="playersList"></div>
 
-      <div id="adminRoundControls" style="display:none; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px solid rgba(255,255,255,0.08);">
-        <span style="font-size:11px; color:#a69db8;">Starting a real game?</span>
-        <button type="button" class="mini-btn danger" id="clearFeedBtn">🧹 New Round (Clear Feed)</button>
+      <div id="adminRoundControls" style="display:none; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px solid #e2e8f0;">
+        <span style="font-size:12px; color:#64748b;">Starting a fresh round?</span>
+        <button type="button" class="mini-btn danger" id="clearFeedBtn">New Round (Clear Feed)</button>
       </div>
     </div>
   </div>

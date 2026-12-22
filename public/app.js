@@ -70,11 +70,22 @@ function render() {
   const isAdmin = appState.currentMember?.role === 'admin';
   const meName = appState.currentMember?.name || 'Player';
 
-  document.getElementById('subInfo').textContent = `You: ${meName} · ${appState.members.length}/${appState.maxMembers} Players · Admin-Blind`;
+  document.getElementById('subInfo').textContent = `Signed in as ${meName} · ${appState.members.length}/${appState.maxMembers} members`;
   document.getElementById('playerCountBtn').textContent = `${appState.members.length}/${appState.maxMembers}`;
+  document.getElementById('sidebarCount').textContent = `${appState.members.length} / ${appState.maxMembers}`;
   document.getElementById('viewerRoleText').textContent = isAdmin
-    ? 'You are Admin (still cannot see who sent tasks!)'
+    ? 'You are Host (senders remain hidden to you)'
     : `Playing as ${meName}`;
+
+  document.getElementById('sidebarPlayers').innerHTML = appState.members.map(m => `
+    <div class="sp-row">
+      <div class="sp-left">
+        <div class="sp-avatar">${escapeHtml(m.name.charAt(0).toUpperCase())}</div>
+        <span class="sp-name">${escapeHtml(m.name)}${m.id === appState.currentMember?.id ? ' (You)' : ''}</span>
+      </div>
+      ${m.role === 'admin' ? '<span class="sp-badge">Host</span>' : ''}
+    </div>
+  `).join('');
 
   document.getElementById('lanUrlCode').textContent = appState.lanUrl || window.location.origin;
   document.getElementById('addPlayerForm').style.display = isAdmin ? 'grid' : 'none';
@@ -115,15 +126,15 @@ function render() {
   stream.innerHTML = filtered.map(item => {
     if (item.type === 'task') {
       const nextStatus = item.status === 'Pending' ? 'Accepted' : item.status === 'Accepted' ? 'Done' : 'Pending';
-      const btnLabel = item.status === 'Pending' ? '⏳ Pending → Accept' : item.status === 'Accepted' ? '⚡ Accepted → Done ✓' : '✅ Completed';
+      const btnLabel = item.status === 'Pending' ? 'Mark Accepted' : item.status === 'Accepted' ? 'Mark Completed' : 'Completed ✓';
       return `
         <article class="bubble task ${item.status === 'Done' ? 'done' : ''}">
           <div class="bubble-top">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span class="sender-mask">${item.mask}</span>
-              <span>➜</span>
-              <span class="target-pill">🎯 For: ${escapeHtml(item.targetName)}</span>
-              <span class="vibe-pill">${item.vibe}</span>
+              <span class="sender-mask">Secret Challenger</span>
+              <span style="color:#94a3b8;">→</span>
+              <span class="target-pill">For: ${escapeHtml(item.targetName)}</span>
+              <span class="vibe-pill">${escapeHtml(item.vibe)}</span>
             </div>
             <span class="time-txt">${formatTime(item.createdAt)}</span>
           </div>
@@ -139,7 +150,7 @@ function render() {
             </button>
           </div>
           <div class="replies-box">
-            ${(item.replies || []).map(r => `<div class="reply-item">🎭 ${escapeHtml(r)}</div>`).join('')}
+            ${(item.replies || []).map(r => `<div class="reply-item">${escapeHtml(r)}</div>`).join('')}
             <form class="reply-form" onsubmit="sendReply(event, '${item.id}')">
               <input type="text" placeholder="Reply anonymously..." required />
               <button type="submit">Reply</button>
@@ -152,7 +163,7 @@ function render() {
     return `
       <article class="bubble chat">
         <div class="bubble-top">
-          <span class="sender-mask">${item.mask} · Hidden</span>
+          <span class="sender-mask">${escapeHtml(item.mask)}</span>
           <span class="time-txt">${formatTime(item.createdAt)}</span>
         </div>
         <div class="bubble-text">${escapeHtml(item.text)}</div>
@@ -265,6 +276,9 @@ document.getElementById('filterBar').addEventListener('click', (e) => {
 });
 
 document.getElementById('openPlayersBtn').addEventListener('click', () => {
+  document.getElementById('playersModal').classList.add('open');
+});
+document.getElementById('sidebarManageBtn').addEventListener('click', () => {
   document.getElementById('playersModal').classList.add('open');
 });
 document.getElementById('closePlayersBtn').addEventListener('click', () => {
