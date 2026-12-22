@@ -292,6 +292,14 @@ h1 { font-size: 16px; font-weight: 700; color: var(--wa-text); white-space: nowr
 
 @media (max-width: 600px) {
   .chat-stream { padding: 12px; }
+  .chat-header { padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top)); gap: 8px; }
+  .avatar { width: 34px; height: 34px; font-size: 16px; }
+  h1 { font-size: 15px; }
+  .icon-btn { padding: 6px 10px; font-size: 11px; }
+  .filter-bar { padding: 8px 12px; }
+  .blind-note { display: none; }
+  .composer { padding: 8px 12px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  #vibeSelect { margin-left: 0; }
 }
 
 .bubble {
@@ -471,6 +479,7 @@ h1 { font-size: 16px; font-weight: 700; color: var(--wa-text); white-space: nowr
 .composer-mode-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 8px;
 }
@@ -491,18 +500,17 @@ h1 { font-size: 16px; font-weight: 700; color: var(--wa-text); white-space: nowr
   font-weight: 700;
 }
 .vibe-select {
-  margin-left: auto;
   background: #ffffff;
   color: var(--wa-text);
   border: 1px solid var(--wa-border);
   border-radius: 999px;
-  padding: 5px 12px;
-  min-width: 100px;
+  padding: 5px 10px;
   white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
   outline: none;
 }
+#vibeSelect { margin-left: auto; }
 
 .target-strip {
   display: flex;
