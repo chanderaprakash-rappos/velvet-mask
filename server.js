@@ -6,8 +6,21 @@ const os = require('os');
 
 const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
-const DATA_FILE = path.join(__dirname, 'data.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+
+function resolveDataFile() {
+  if (process.env.DATA_FILE) return process.env.DATA_FILE;
+  if (process.platform !== 'win32') {
+    const homeFile = path.join(os.homedir(), '.velvet-mask-data.json');
+    try {
+      fs.accessSync(os.homedir(), fs.constants.W_OK);
+      return homeFile;
+    } catch (_) {}
+  }
+  return path.join(__dirname, 'data.json');
+}
+
+const DATA_FILE = resolveDataFile();
 
 const MASKS = [
   '🦉 Midnight Owl',
@@ -41,7 +54,13 @@ function createInitialData() {
     groupName: 'Velvet Mask · Task Game',
     maxMembers: 8,
     members: [
-      { id: 'm1', name: 'Host', contact: 'host@velvetmask.app', role: 'admin', token: makeToken() }
+      { id: 'm1', name: 'Host', contact: 'host@velvetmask.app', role: 'admin', token: makeToken() },
+      { id: 'm2', name: 'Gokul', contact: 'gokul@velvetmask.app', role: 'member', token: makeToken() },
+      { id: 'm3', name: 'Muruga', contact: 'muruga@velvetmask.app', role: 'member', token: makeToken() },
+      { id: 'm4', name: 'Prakash', contact: 'prakash@velvetmask.app', role: 'member', token: makeToken() },
+      { id: 'm5', name: 'Ramya MAM', contact: 'ramya@velvetmask.app', role: 'member', token: makeToken() },
+      { id: 'm6', name: 'Sajeev SIR', contact: 'sajeev@velvetmask.app', role: 'member', token: makeToken() },
+      { id: 'm7', name: 'Ajith', contact: 'ajith@velvetmask.app', role: 'member', token: makeToken() }
     ],
     // IMPORTANT: Zero sender attribution! No senderId, senderName, or senderContact is EVER stored.
     feed: []
