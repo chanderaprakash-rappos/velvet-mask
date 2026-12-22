@@ -153,8 +153,10 @@ function render() {
 
   stream.innerHTML = filtered.map(item => {
     if (item.type === 'task') {
+      const canUpdateStatus = item.targetId === 'all' || item.targetId === appState.currentMember?.id;
       const nextStatus = item.status === 'Pending' ? 'Accepted' : item.status === 'Accepted' ? 'Done' : 'Pending';
       const btnLabel = item.status === 'Pending' ? 'Mark Accepted' : item.status === 'Accepted' ? 'Mark Completed' : 'Completed ✓';
+      const readonlyLabel = item.status === 'Pending' ? '⏳ Pending' : item.status === 'Accepted' ? '⚡ Accepted' : '✅ Completed';
       const rem = item.status !== 'Done' ? formatRemaining(item.deadline) : null;
       return `
         <article class="bubble task ${item.status === 'Done' ? 'done' : ''}">
@@ -178,9 +180,10 @@ function render() {
               <button class="react-btn" onclick="reactItem('${item.id}', 'laugh')">😂 ${item.reactions?.laugh || 0}</button>
               <button class="react-btn" onclick="reactItem('${item.id}', 'clap')">👏 ${item.reactions?.clap || 0}</button>
             </div>
-            <button class="status-btn ${item.status === 'Done' ? 'done-state' : ''}" onclick="updateTaskStatus('${item.id}', '${nextStatus}')">
-              ${btnLabel}
-            </button>
+            ${canUpdateStatus
+              ? `<button class="status-btn ${item.status === 'Done' ? 'done-state' : ''}" onclick="updateTaskStatus('${item.id}', '${nextStatus}')">${btnLabel}</button>`
+              : `<span class="status-readonly ${item.status === 'Done' ? 'done-state' : ''}">${readonlyLabel}</span>`
+            }
           </div>
           <div class="replies-box">
             ${(item.replies || []).map(r => `<div class="reply-item">${escapeHtml(r)}</div>`).join('')}

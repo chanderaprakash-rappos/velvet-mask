@@ -262,6 +262,9 @@ const server = http.createServer(async (req, res) => {
 
     const { status, reply } = await readBody(req);
     if (status && ['Pending', 'Accepted', 'Done'].includes(status)) {
+      if (item.targetId && item.targetId !== 'all' && item.targetId !== member.id) {
+        return sendJson(res, 403, { error: `Only ${item.targetName} can update this task's status` });
+      }
       item.status = status;
     }
     if (reply && reply.trim()) {
