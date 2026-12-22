@@ -230,6 +230,9 @@ h1 { font-size: 16px; font-weight: 700; color: var(--wa-text); white-space: nowr
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
 }
 .icon-btn.primary-outline {
   background: #e7fce3;

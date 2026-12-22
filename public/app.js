@@ -14,10 +14,14 @@ if ('serviceWorker' in navigator) {
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  document.getElementById('installBtn').style.display = 'inline-block';
+  const btn = document.getElementById('installBtn');
+  btn.href = window.location.origin;
+  btn.title = `Install App (${window.location.origin})`;
+  btn.style.display = 'inline-flex';
 });
 
-document.getElementById('installBtn').addEventListener('click', async () => {
+document.getElementById('installBtn').addEventListener('click', async (e) => {
+  e.preventDefault();
   if (!deferredInstallPrompt) return;
   deferredInstallPrompt.prompt();
   await deferredInstallPrompt.userChoice;
