@@ -156,7 +156,7 @@ function render() {
         <article class="bubble task ${item.status === 'Done' ? 'done' : ''}">
           <div class="bubble-top">
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span class="sender-mask">Secret Challenger</span>
+              <span class="sender-mask">Secret Santa</span>
               <span style="color:#94a3b8;">→</span>
               <span class="target-pill">For: ${escapeHtml(item.targetName)}</span>
               <span class="vibe-pill">${escapeHtml(item.vibe)}</span>

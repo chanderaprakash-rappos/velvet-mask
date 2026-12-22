@@ -60,7 +60,7 @@ function createInitialData() {
       {
         id: 'f2',
         type: 'task',
-        mask: '🎭 Secret Challenger',
+        mask: '🎭 Secret Santa',
         targetId: 'm2',
         targetName: 'Priya',
         vibe: '🔥 Dare',
@@ -73,7 +73,7 @@ function createInitialData() {
       {
         id: 'f3',
         type: 'task',
-        mask: '🎭 Secret Challenger',
+        mask: '🎭 Secret Santa',
         targetId: 'm3',
         targetName: 'Arun',
         vibe: '☕ Treat',
@@ -262,7 +262,7 @@ const server = http.createServer(async (req, res) => {
       state.feed.push({
         id: 'f_' + crypto.randomBytes(4).toString('hex'),
         type: 'task',
-        mask: '🎭 Secret Challenger',
+        mask: '🎭 Secret Santa',
         targetId: target ? target.id : 'all',
         targetName,
         vibe: vibe || 'Challenge',
