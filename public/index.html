@@ -28,6 +28,19 @@
 
       <div class="sidebar-section">
         <div class="section-label">
+          <span>SQUAD SCOREBOARD</span>
+          <span class="count-chip" id="completionPct">0%</span>
+        </div>
+        <div class="scoreboard-card">
+          <div class="score-row">
+            <div><strong id="statTotal">0</strong><span>Tasks</span></div>
+            <div><strong id="statPending">0</strong><span>Pending</span></div>
+            <div><strong id="statDone">0</strong><span>Done</span></div>
+          </div>
+          <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+        </div>
+
+        <div class="section-label" style="margin-top:6px;">
           <span>PLAYERS</span>
           <span class="count-chip" id="sidebarCount">0 / 8</span>
         </div>
@@ -85,6 +98,12 @@
             <option value="Challenge">Challenge</option>
             <option value="Treat">Treat</option>
             <option value="Fun">Fun</option>
+          </select>
+          <select id="timerSelect" class="vibe-select" style="margin-left:4px;">
+            <option value="">No Timer</option>
+            <option value="5">5 min</option>
+            <option value="15">15 min</option>
+            <option value="60">1 hour</option>
           </select>
         </div>
 

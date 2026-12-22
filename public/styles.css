@@ -88,6 +88,61 @@ html, body {
   font-size: 11px;
 }
 
+.scoreboard-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.score-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.score-row strong { display: block; font-size: 16px; color: var(--text); }
+.score-row span { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; }
+.progress-track {
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--green);
+  transition: width 0.3s ease;
+}
+
+.timer-pill {
+  background: #fef3c7;
+  color: #b45309;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.timer-pill.expired {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.del-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+.del-btn:hover { background: #fee2e2; color: #dc2626; }
+.target-chip.random-btn {
+  background: #fef3c7;
+  border-color: #fde68a;
+  color: #92400e;
+}
+
 .sidebar-players {
   display: flex;
   flex-direction: column;

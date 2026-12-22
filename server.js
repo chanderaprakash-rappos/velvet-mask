@@ -248,22 +248,27 @@ const server = http.createServer(async (req, res) => {
     const member = getMemberByToken(token);
     if (!member) return sendJson(res, 403, { error: 'Unauthorized' });
 
-    const { type, targetId, vibe, text } = await readBody(req);
+    const { type, targetId, vibe, text, durationMinutes } = await readBody(req);
     const cleanText = (text || '').trim();
     if (!cleanText) return sendJson(res, 400, { error: 'Message cannot be empty' });
 
     if (type === 'task') {
       const target = state.members.find(m => m.id === targetId);
       const targetName = target ? target.name : 'Everyone';
+      const mins = Number(durationMinutes);
+      const deadline = Number.isFinite(mins) && mins > 0
+        ? new Date(Date.now() + mins * 60000).toISOString()
+        : null;
       state.feed.push({
         id: 'f_' + crypto.randomBytes(4).toString('hex'),
         type: 'task',
         mask: '🎭 Secret Challenger',
         targetId: target ? target.id : 'all',
         targetName,
-        vibe: vibe || '🎯 Challenge',
+        vibe: vibe || 'Challenge',
         text: cleanText,
         status: 'Pending',
+        deadline,
         createdAt: new Date().toISOString(),
         reactions: { fire: 0, laugh: 0, clap: 0 },
         replies: []
@@ -319,6 +324,19 @@ const server = http.createServer(async (req, res) => {
     }
     item.reactions = item.reactions || { fire: 0, laugh: 0, clap: 0 };
     item.reactions[reaction] = (item.reactions[reaction] || 0) + 1;
+    saveData();
+    broadcastUpdate();
+    return sendJson(res, 200, sanitizeStateForMember(member));
+  }
+
+  // Delete a feed item (Host moderation)
+  if (req.method === 'DELETE' && pathname.startsWith('/api/feed/')) {
+    const member = getMemberByToken(token);
+    if (!member || member.role !== 'admin') {
+      return sendJson(res, 403, { error: 'Only the group host can remove items' });
+    }
+    const id = pathname.split('/').pop();
+    state.feed = state.feed.filter(f => f.id !== id);
     saveData();
     broadcastUpdate();
     return sendJson(res, 200, sanitizeStateForMember(member));

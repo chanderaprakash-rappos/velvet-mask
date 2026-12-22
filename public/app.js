@@ -42,6 +42,15 @@ function formatTime(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function formatRemaining(deadlineIso) {
+  if (!deadlineIso) return null;
+  const diff = new Date(deadlineIso).getTime() - Date.now();
+  if (diff <= 0) return { text: 'Time up', expired: true };
+  const mins = Math.floor(diff / 60000);
+  const secs = Math.floor((diff % 60000) / 1000);
+  return { text: `${mins}m ${String(secs).padStart(2, '0')}s left`, expired: false };
+}
+
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
@@ -87,6 +96,17 @@ function render() {
     </div>
   `).join('');
 
+  // Squad Scoreboard stats
+  const allTasks = appState.feed.filter(f => f.type === 'task');
+  const doneCount = allTasks.filter(t => t.status === 'Done').length;
+  const pendingCount = allTasks.length - doneCount;
+  const pct = allTasks.length ? Math.round((doneCount / allTasks.length) * 100) : 0;
+  document.getElementById('statTotal').textContent = allTasks.length;
+  document.getElementById('statPending').textContent = pendingCount;
+  document.getElementById('statDone').textContent = doneCount;
+  document.getElementById('completionPct').textContent = `${pct}%`;
+  document.getElementById('progressFill').style.width = `${pct}%`;
+
   document.getElementById('lanUrlCode').textContent = appState.lanUrl || window.location.origin;
   document.getElementById('addPlayerForm').style.display = isAdmin ? 'grid' : 'none';
   document.getElementById('adminRoundControls').style.display = isAdmin ? 'flex' : 'none';
@@ -96,8 +116,9 @@ function render() {
   const targetStrip = document.getElementById('targetStrip');
   targetStrip.style.display = composerMode === 'task' ? 'flex' : 'none';
   document.getElementById('vibeSelect').style.display = composerMode === 'task' ? 'inline-block' : 'none';
+  document.getElementById('timerSelect').style.display = composerMode === 'task' ? 'inline-block' : 'none';
   document.getElementById('composerInput').placeholder = composerMode === 'task'
-    ? 'Write a secret task for the selected player...'
+    ? 'Assign an anonymous task to the selected player...'
     : 'Send an anonymous whisper to the group...';
 
   const targets = [
@@ -107,11 +128,14 @@ function render() {
     })),
     { id: 'all', label: '@Everyone' }
   ];
-  targetStrip.innerHTML = targets.map(t => `
-    <button type="button" class="target-chip ${selectedTargetId === t.id ? 'selected' : ''}" onclick="selectTarget('${t.id}')">
-      ${escapeHtml(t.label)}
-    </button>
-  `).join('');
+  targetStrip.innerHTML = `
+    <button type="button" class="target-chip random-btn" onclick="pickRandomTarget()">🎲 Random</button>
+    ${targets.map(t => `
+      <button type="button" class="target-chip ${selectedTargetId === t.id ? 'selected' : ''}" onclick="selectTarget('${t.id}')">
+        ${escapeHtml(t.label)}
+      </button>
+    `).join('')}
+  `;
 
   // Render chat & task feed
   const stream = document.getElementById('chatStream');
@@ -127,6 +151,7 @@ function render() {
     if (item.type === 'task') {
       const nextStatus = item.status === 'Pending' ? 'Accepted' : item.status === 'Accepted' ? 'Done' : 'Pending';
       const btnLabel = item.status === 'Pending' ? 'Mark Accepted' : item.status === 'Accepted' ? 'Mark Completed' : 'Completed ✓';
+      const rem = item.status !== 'Done' ? formatRemaining(item.deadline) : null;
       return `
         <article class="bubble task ${item.status === 'Done' ? 'done' : ''}">
           <div class="bubble-top">
@@ -135,8 +160,12 @@ function render() {
               <span style="color:#94a3b8;">→</span>
               <span class="target-pill">For: ${escapeHtml(item.targetName)}</span>
               <span class="vibe-pill">${escapeHtml(item.vibe)}</span>
+              ${rem ? `<span class="timer-pill ${rem.expired ? 'expired' : ''}">⏱ ${rem.text}</span>` : ''}
             </div>
-            <span class="time-txt">${formatTime(item.createdAt)}</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="time-txt">${formatTime(item.createdAt)}</span>
+              ${isAdmin ? `<button type="button" class="del-btn" title="Remove" onclick="deleteFeedItem('${item.id}')">✕</button>` : ''}
+            </div>
           </div>
           <div class="bubble-text">${escapeHtml(item.text)}</div>
           <div class="bubble-actions">
@@ -199,6 +228,21 @@ function render() {
 window.selectTarget = (id) => {
   selectedTargetId = id;
   render();
+};
+
+window.pickRandomTarget = () => {
+  if (!appState?.members?.length) return;
+  const pool = appState.members.filter(m => m.id !== appState.currentMember?.id);
+  const list = pool.length ? pool : appState.members;
+  const pick = list[Math.floor(Math.random() * list.length)];
+  selectedTargetId = pick.id;
+  render();
+  showToast(`🎲 Randomly picked @${pick.name}!`);
+};
+
+window.deleteFeedItem = async (id) => {
+  const res = await fetch(`/api/feed/${id}`, { method: 'DELETE', headers: headers() });
+  if (res.ok) { appState = await res.json(); render(); }
 };
 
 function showInviteCard(member) {
@@ -326,7 +370,13 @@ document.getElementById('composerForm').addEventListener('submit', async (e) => 
   const text = input.value.trim();
   if (!text) return;
   const payload = composerMode === 'task'
-    ? { type: 'task', targetId: selectedTargetId, vibe: document.getElementById('vibeSelect').value, text }
+    ? {
+        type: 'task',
+        targetId: selectedTargetId,
+        vibe: document.getElementById('vibeSelect').value,
+        durationMinutes: document.getElementById('timerSelect').value,
+        text
+      }
     : { type: 'chat', text };
 
   const res = await fetch('/api/feed', {
