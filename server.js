@@ -456,6 +456,17 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, sanitizeStateForMember(member));
   }
 
+  // Dynamic PWA manifest so installing from a player's invite link opens as THAT player
+  if (req.method === 'GET' && pathname === '/manifest.json') {
+    const manifestPath = path.join(PUBLIC_DIR, 'manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (token) {
+      manifest.start_url = `/?token=${encodeURIComponent(token)}`;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8' });
+    return res.end(JSON.stringify(manifest));
+  }
+
   // Serve static files
   const safePath = pathname === '/' ? '/index.html' : pathname;
   const filePath = path.join(PUBLIC_DIR, safePath);

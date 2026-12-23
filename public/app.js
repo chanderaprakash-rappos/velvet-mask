@@ -1,5 +1,14 @@
 const params = new URLSearchParams(window.location.search);
-const token = params.get('token') || '';
+const urlToken = params.get('token') || '';
+const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+if (urlToken && isMobileDevice) {
+  localStorage.setItem('vm_saved_token', urlToken);
+}
+const token = urlToken || (isMobileDevice ? localStorage.getItem('vm_saved_token') || '' : '');
+if (token) {
+  const mLink = document.getElementById('manifestLink');
+  if (mLink) mLink.href = `/manifest.json?token=${encodeURIComponent(token)}`;
+}
 let appState = null;
 let composerMode = 'task'; // 'task' | 'chat'
 let selectedTargetId = '';
