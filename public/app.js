@@ -114,13 +114,43 @@ function playPing() {
   } catch (_) {}
 }
 
+function secretStorageKey() {
+  return `vm_delete_secrets_${appState?.currentMember?.id || token || 'host'}`;
+}
+function hiddenStorageKey() {
+  return `vm_hidden_ids_${appState?.currentMember?.id || token || 'host'}`;
+}
+function getDeleteSecrets() {
+  try { return JSON.parse(localStorage.getItem(secretStorageKey()) || '{}'); } catch (_) { return {}; }
+}
+function saveDeleteSecret(id, secret) {
+  const map = getDeleteSecrets();
+  map[id] = secret;
+  localStorage.setItem(secretStorageKey(), JSON.stringify(map));
+}
+function getHiddenIds() {
+  try { return new Set(JSON.parse(localStorage.getItem(hiddenStorageKey()) || '[]')); } catch (_) { return new Set(); }
+}
+function hideMessageForMe(id) {
+  const set = getHiddenIds();
+  set.add(id);
+  localStorage.setItem(hiddenStorageKey(), JSON.stringify([...set]));
+}
+
 async function sendOsNotification(title, body) {
   if (!alertsEnabled || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   try {
     if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration();
+      const reg = await navigator.serviceWorker.ready;
       if (reg && reg.showNotification) {
-        await reg.showNotification(title, { body, icon: '/icon.svg', badge: '/icon.svg', tag: 'velvet-mask-alert' });
+        await reg.showNotification(title, {
+          body,
+          icon: '/icon.svg',
+          badge: '/icon.svg',
+          tag: 'velvet-mask-' + Date.now(),
+          renotify: true,
+          vibrate: [150, 80, 150]
+        });
         return;
       }
     }
@@ -242,7 +272,9 @@ function render() {
   // Render chat & task feed
   const stream = document.getElementById('chatStream');
   const shouldScroll = stream.scrollTop + stream.clientHeight >= stream.scrollHeight - 50;
+  const hiddenIds = getHiddenIds();
   const filtered = appState.feed.filter(item => {
+    if (hiddenIds.has(item.id)) return false;
     if (activeFilter === 'tasks') return item.type === 'task';
     if (activeFilter === 'pending') return item.type === 'task' && item.status !== 'Done';
     if (activeFilter === 'done') return item.type === 'task' && item.status === 'Done';
@@ -251,7 +283,7 @@ function render() {
 
   stream.innerHTML = filtered.map(item => {
     if (item.type === 'task') {
-      const canUpdateStatus = item.targetId === 'all' || item.targetId === appState.currentMember?.id;
+      const canManageTask = item.targetId === 'all' || item.targetId === appState.currentMember?.id;
       const nextStatus = item.status === 'Pending' ? 'Accepted' : item.status === 'Accepted' ? 'Done' : 'Pending';
       const btnLabel = item.status === 'Pending' ? 'Mark Accepted' : item.status === 'Accepted' ? 'Mark Completed' : 'Completed ✓';
       const readonlyLabel = item.status === 'Pending' ? '⏳ Pending' : item.status === 'Accepted' ? '⚡ Accepted' : '✅ Completed';
@@ -268,17 +300,17 @@ function render() {
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <span class="time-txt">${formatTime(item.createdAt)}</span>
-              ${isAdmin ? `<button type="button" class="del-btn" title="Remove" onclick="deleteFeedItem('${item.id}')">✕</button>` : ''}
+              ${canManageTask ? `<button type="button" class="del-btn" title="Remove task" onclick="deleteFeedItem('${item.id}')">✕</button>` : ''}
             </div>
           </div>
           <div class="bubble-text">${escapeHtml(item.text)}</div>
           <div class="bubble-actions">
             <div class="react-group">
-              <button class="react-btn" onclick="reactItem('${item.id}', 'fire')">🔥 ${item.reactions?.fire || 0}</button>
-              <button class="react-btn" onclick="reactItem('${item.id}', 'laugh')">😂 ${item.reactions?.laugh || 0}</button>
-              <button class="react-btn" onclick="reactItem('${item.id}', 'clap')">👏 ${item.reactions?.clap || 0}</button>
+              <button class="react-btn ${item.myReaction === 'fire' ? 'active' : ''}" onclick="reactItem('${item.id}', 'fire')">🔥 ${item.reactions?.fire || 0}</button>
+              <button class="react-btn ${item.myReaction === 'laugh' ? 'active' : ''}" onclick="reactItem('${item.id}', 'laugh')">😂 ${item.reactions?.laugh || 0}</button>
+              <button class="react-btn ${item.myReaction === 'clap' ? 'active' : ''}" onclick="reactItem('${item.id}', 'clap')">👏 ${item.reactions?.clap || 0}</button>
             </div>
-            ${canUpdateStatus
+            ${canManageTask
               ? `<button class="status-btn ${item.status === 'Done' ? 'done-state' : ''}" onclick="updateTaskStatus('${item.id}', '${nextStatus}')">${btnLabel}</button>`
               : `<span class="status-readonly ${item.status === 'Done' ? 'done-state' : ''}">${readonlyLabel}</span>`
             }
@@ -295,17 +327,20 @@ function render() {
     }
 
     return `
-      <article class="bubble chat">
+      <article class="bubble chat" data-chat-id="${item.id}" oncontextmenu="openChatMenu(event, '${item.id}')" ontouchstart="startLongPress('${item.id}')" ontouchend="cancelLongPress()" ontouchmove="cancelLongPress()">
         <div class="bubble-top">
           <span class="sender-mask">${escapeHtml(item.mask)}</span>
-          <span class="time-txt">${formatTime(item.createdAt)}</span>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <span class="time-txt">${formatTime(item.createdAt)}</span>
+            <button type="button" class="chat-more-btn" title="Message options" onclick="openChatMenu(event, '${item.id}')">⋮</button>
+          </div>
         </div>
         <div class="bubble-text">${escapeHtml(item.text)}</div>
         <div class="bubble-actions">
           <div class="react-group">
-            <button class="react-btn" onclick="reactItem('${item.id}', 'fire')">🔥 ${item.reactions?.fire || 0}</button>
-            <button class="react-btn" onclick="reactItem('${item.id}', 'laugh')">😂 ${item.reactions?.laugh || 0}</button>
-            <button class="react-btn" onclick="reactItem('${item.id}', 'clap')">👏 ${item.reactions?.clap || 0}</button>
+            <button class="react-btn ${item.myReaction === 'fire' ? 'active' : ''}" onclick="reactItem('${item.id}', 'fire')">🔥 ${item.reactions?.fire || 0}</button>
+            <button class="react-btn ${item.myReaction === 'laugh' ? 'active' : ''}" onclick="reactItem('${item.id}', 'laugh')">😂 ${item.reactions?.laugh || 0}</button>
+            <button class="react-btn ${item.myReaction === 'clap' ? 'active' : ''}" onclick="reactItem('${item.id}', 'clap')">👏 ${item.reactions?.clap || 0}</button>
           </div>
         </div>
       </article>
@@ -491,7 +526,12 @@ document.getElementById('composerForm').addEventListener('submit', async (e) => 
   });
   if (res.ok) {
     input.value = '';
-    appState = await res.json();
+    const data = await res.json();
+    if (data.createdId && data.deleteSecret) {
+      saveDeleteSecret(data.createdId, data.deleteSecret);
+    }
+    lastKnownFeedIds = new Set((data.feed || []).map(f => f.id));
+    appState = data;
     render();
     if (composerMode === 'task') showToast('🎭 Task dropped anonymously!');
   }
@@ -536,14 +576,70 @@ window.reactItem = async (id, reaction) => {
   if (res.ok) { appState = await res.json(); render(); }
 };
 
+let longPressTimer = null;
+window.startLongPress = (id) => {
+  cancelLongPress();
+  longPressTimer = setTimeout(() => openChatMenu(null, id), 480);
+};
+window.cancelLongPress = () => {
+  if (longPressTimer) {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
+  }
+};
+window.openChatMenu = (e, id) => {
+  if (e) e.preventDefault();
+  const item = appState?.feed?.find(f => f.id === id);
+  if (!item) return;
+  const secrets = getDeleteSecrets();
+  const canDeleteEveryone = Boolean(secrets[id]);
+  document.getElementById('msgActionPreview').textContent = item.text;
+  document.getElementById('msgActionButtons').innerHTML = `
+    <button type="button" class="sheet-btn" onclick="doDeleteForMe('${id}')">🗑️ Delete for Me</button>
+    ${canDeleteEveryone ? `<button type="button" class="sheet-btn danger" onclick="doDeleteForEveryone('${id}')">⚠️ Delete for Everyone</button>` : ''}
+  `;
+  document.getElementById('msgActionModal').classList.add('open');
+};
+document.getElementById('closeMsgActionBtn').addEventListener('click', () => {
+  document.getElementById('msgActionModal').classList.remove('open');
+});
+window.doDeleteForMe = (id) => {
+  hideMessageForMe(id);
+  document.getElementById('msgActionModal').classList.remove('open');
+  render();
+  showToast('Hidden for you');
+};
+window.doDeleteForEveryone = async (id) => {
+  const secrets = getDeleteSecrets();
+  const h = headers();
+  if (secrets[id]) h['x-delete-secret'] = secrets[id];
+  const res = await fetch(`/api/feed/${id}`, { method: 'DELETE', headers: h });
+  document.getElementById('msgActionModal').classList.remove('open');
+  if (res.ok) {
+    appState = await res.json();
+    render();
+    showToast('Deleted for everyone');
+  } else {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.error || 'Only sender can delete for everyone');
+  }
+};
+
 const evtSource = new EventSource('/api/events');
 evtSource.onmessage = (e) => {
   try {
     const payload = JSON.parse(e.data);
-    if (payload.type === 'sync') updateNotifyBtn();
-fetchState();
+    if (payload.type === 'sync') fetchState();
   } catch (_) {}
 };
+
+// Re-sync when mobile app wakes up from background + 8s fallback poll
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') fetchState();
+});
+setInterval(() => {
+  if (document.visibilityState === 'visible') fetchState();
+}, 8000);
 
 updateNotifyBtn();
 fetchState();

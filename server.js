@@ -37,6 +37,10 @@ function makeToken() {
   return 'vm_' + crypto.randomBytes(8).toString('hex');
 }
 
+function sha256(val) {
+  return crypto.createHash('sha256').update(String(val)).digest('hex');
+}
+
 function getLanIp() {
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {
@@ -125,7 +129,14 @@ function sanitizeStateForMember(member) {
       contact: isAdmin || m.id === member?.id ? m.contact : '🔒 Private',
       invitePath: isAdmin ? `/?token=${m.token}` : null
     })),
-    feed: state.feed
+    feed: state.feed.map(item => {
+      const { deleteHash, reactedBy, ...rest } = item;
+      const rKey = member ? sha256(`${member.id}:${item.id}`) : null;
+      return {
+        ...rest,
+        myReaction: (rKey && reactedBy && reactedBy[rKey]) || null
+      };
+    })
   };
 }
 
@@ -232,6 +243,7 @@ const server = http.createServer(async (req, res) => {
     const cleanText = (text || '').trim();
     if (!cleanText) return sendJson(res, 400, { error: 'Message cannot be empty' });
 
+    let createdMeta = {};
     if (type === 'task') {
       const target = state.members.find(m => m.id === targetId);
       const targetName = target ? target.name : 'Everyone';
@@ -251,24 +263,30 @@ const server = http.createServer(async (req, res) => {
         deadline,
         createdAt: new Date().toISOString(),
         reactions: { fire: 0, laugh: 0, clap: 0 },
+        reactedBy: {},
         replies: []
       });
     } else {
       const randomMask = MASKS[crypto.randomInt(0, MASKS.length)];
+      const id = 'f_' + crypto.randomBytes(4).toString('hex');
+      const deleteSecret = crypto.randomBytes(12).toString('hex');
       state.feed.push({
-        id: 'f_' + crypto.randomBytes(4).toString('hex'),
+        id,
         type: 'chat',
         mask: randomMask,
         text: cleanText,
+        deleteHash: sha256(deleteSecret),
         createdAt: new Date().toISOString(),
         reactions: { fire: 0, laugh: 0, clap: 0 },
+        reactedBy: {},
         replies: []
       });
+      createdMeta = { createdId: id, deleteSecret };
     }
 
     saveData();
     broadcastUpdate();
-    return sendJson(res, 201, sanitizeStateForMember(member));
+    return sendJson(res, 201, { ...sanitizeStateForMember(member), ...createdMeta });
   }
 
   // Update task status or add anonymous reply
@@ -295,7 +313,7 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, sanitizeStateForMember(member));
   }
 
-  // React anonymously to any chat or task bubble
+  // React anonymously (1 reaction per person per item; click again to remove or switch)
   if (req.method === 'POST' && pathname.startsWith('/api/feed/') && pathname.endsWith('/react')) {
     const member = getMemberByToken(token);
     if (!member) return sendJson(res, 403, { error: 'Unauthorized' });
@@ -306,19 +324,47 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 400, { error: 'Invalid reaction' });
     }
     item.reactions = item.reactions || { fire: 0, laugh: 0, clap: 0 };
-    item.reactions[reaction] = (item.reactions[reaction] || 0) + 1;
+    item.reactedBy = item.reactedBy || {};
+    const rKey = sha256(`${member.id}:${item.id}`);
+    const prev = item.reactedBy[rKey];
+
+    if (prev === reaction) {
+      delete item.reactedBy[rKey];
+      item.reactions[reaction] = Math.max(0, (item.reactions[reaction] || 0) - 1);
+    } else {
+      if (prev) {
+        item.reactions[prev] = Math.max(0, (item.reactions[prev] || 0) - 1);
+      }
+      item.reactedBy[rKey] = reaction;
+      item.reactions[reaction] = (item.reactions[reaction] || 0) + 1;
+    }
+
     saveData();
     broadcastUpdate();
     return sendJson(res, 200, sanitizeStateForMember(member));
   }
 
-  // Delete a feed item (Host moderation)
+  // Delete a feed item:
+  // - Task: ONLY the assigned target player can remove it
+  // - Chat: ONLY the sender (via secret receipt) can delete for everyone
   if (req.method === 'DELETE' && pathname.startsWith('/api/feed/')) {
     const member = getMemberByToken(token);
-    if (!member || member.role !== 'admin') {
-      return sendJson(res, 403, { error: 'Only the group host can remove items' });
-    }
+    if (!member) return sendJson(res, 403, { error: 'Unauthorized' });
     const id = pathname.split('/').pop();
+    const item = state.feed.find(f => f.id === id);
+    if (!item) return sendJson(res, 404, { error: 'Item not found' });
+
+    if (item.type === 'task') {
+      if (item.targetId && item.targetId !== 'all' && item.targetId !== member.id) {
+        return sendJson(res, 403, { error: `Only ${item.targetName} can remove this task` });
+      }
+    } else {
+      const secret = req.headers['x-delete-secret'] || '';
+      if (!item.deleteHash || !secret || sha256(secret) !== item.deleteHash) {
+        return sendJson(res, 403, { error: 'Only the sender can delete this message for everyone' });
+      }
+    }
+
     state.feed = state.feed.filter(f => f.id !== id);
     saveData();
     broadcastUpdate();

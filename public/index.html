@@ -158,6 +158,18 @@
     </div>
   </div>
 
+  <!-- Long-Press Message Action Sheet -->
+  <div class="modal-backdrop" id="msgActionModal">
+    <div class="modal-card action-sheet">
+      <div class="modal-head">
+        <h2>Message Options</h2>
+        <button class="close-btn" id="closeMsgActionBtn" type="button">✕</button>
+      </div>
+      <p class="modal-sub" id="msgActionPreview" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></p>
+      <div class="sheet-actions" id="msgActionButtons"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
   <script src="/app.js"></script>
 </body>

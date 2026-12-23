@@ -396,12 +396,48 @@ h1 { font-size: 16px; font-weight: 700; color: var(--wa-text); white-space: nowr
 .react-btn {
   background: rgba(17, 27, 33, 0.06);
   color: var(--wa-text);
-  border: none;
+  border: 1px solid transparent;
   padding: 4px 9px;
   border-radius: 999px;
   font-size: 12px;
   cursor: pointer;
 }
+.react-btn.active {
+  background: #d9fdd3;
+  border-color: var(--wa-green);
+  color: #005c4b;
+  font-weight: 700;
+}
+.chat-more-btn {
+  background: transparent;
+  border: none;
+  color: var(--wa-muted);
+  font-size: 14px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.chat-more-btn:hover { background: rgba(17, 27, 33, 0.08); }
+.bubble.chat {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.action-sheet { max-width: 340px; }
+.sheet-actions { display: flex; flex-direction: column; gap: 8px; }
+.sheet-btn {
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--wa-border);
+  background: var(--wa-header);
+  color: var(--wa-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sheet-btn.danger { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
 
 .status-btn {
   background: var(--wa-green);
