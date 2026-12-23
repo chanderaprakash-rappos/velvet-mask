@@ -316,6 +316,7 @@ function render() {
   const stream = document.getElementById('chatStream');
   const shouldScroll = stream.scrollTop + stream.clientHeight >= stream.scrollHeight - 50;
   const hiddenIds = getHiddenIds();
+  const deleteSecrets = getDeleteSecrets();
   const filtered = appState.feed.filter(item => {
     if (hiddenIds.has(item.id)) return false;
     if (activeFilter === 'tasks') return item.type === 'task';
@@ -326,7 +327,8 @@ function render() {
 
   stream.innerHTML = filtered.map(item => {
     if (item.type === 'task') {
-      const canManageTask = item.targetId === 'all' || item.targetId === appState.currentMember?.id;
+      const canUpdateStatus = item.targetId === 'all' || item.targetId === appState.currentMember?.id;
+      const canDeleteTask = Boolean(deleteSecrets[item.id]);
       const nextStatus = item.status === 'Pending' ? 'Accepted' : item.status === 'Accepted' ? 'Done' : 'Pending';
       const btnLabel = item.status === 'Pending' ? 'Mark Accepted' : item.status === 'Accepted' ? 'Mark Completed' : 'Completed ✓';
       const readonlyLabel = item.status === 'Pending' ? '⏳ Pending' : item.status === 'Accepted' ? '⚡ Accepted' : '✅ Completed';
@@ -343,7 +345,7 @@ function render() {
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
               <span class="time-txt">${formatTime(item.createdAt)}</span>
-              ${canManageTask ? `<button type="button" class="del-btn" title="Remove task" onclick="deleteFeedItem('${item.id}')">✕</button>` : ''}
+              ${canDeleteTask ? `<button type="button" class="del-btn" title="Remove task" onclick="deleteFeedItem('${item.id}')">✕</button>` : ''}
             </div>
           </div>
           <div class="bubble-text">${escapeHtml(item.text)}</div>
@@ -353,7 +355,7 @@ function render() {
               <button class="react-btn ${item.myReaction === 'laugh' ? 'active' : ''}" onclick="reactItem('${item.id}', 'laugh')">😂 ${item.reactions?.laugh || 0}</button>
               <button class="react-btn ${item.myReaction === 'clap' ? 'active' : ''}" onclick="reactItem('${item.id}', 'clap')">👏 ${item.reactions?.clap || 0}</button>
             </div>
-            ${canManageTask
+            ${canUpdateStatus
               ? `<button class="status-btn ${item.status === 'Done' ? 'done-state' : ''}" onclick="updateTaskStatus('${item.id}', '${nextStatus}')">${btnLabel}</button>`
               : `<span class="status-readonly ${item.status === 'Done' ? 'done-state' : ''}">${readonlyLabel}</span>`
             }
@@ -424,8 +426,17 @@ window.pickRandomTarget = () => {
 };
 
 window.deleteFeedItem = async (id) => {
-  const res = await fetch(`/api/feed/${id}`, { method: 'DELETE', headers: headers() });
-  if (res.ok) { appState = await res.json(); render(); }
+  const secrets = getDeleteSecrets();
+  const h = headers();
+  if (secrets[id]) h['x-delete-secret'] = secrets[id];
+  const res = await fetch(`/api/feed/${id}`, { method: 'DELETE', headers: h });
+  if (res.ok) {
+    appState = await res.json();
+    render();
+  } else {
+    const err = await res.json().catch(() => ({}));
+    showToast(err.error || 'Only the sender can remove this');
+  }
 };
 
 function showInviteCard(member) {

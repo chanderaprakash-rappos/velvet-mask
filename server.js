@@ -322,8 +322,10 @@ const server = http.createServer(async (req, res) => {
       const deadline = Number.isFinite(mins) && mins > 0
         ? new Date(Date.now() + mins * 60000).toISOString()
         : null;
+      const id = 'f_' + crypto.randomBytes(4).toString('hex');
+      const deleteSecret = crypto.randomBytes(12).toString('hex');
       state.feed.push({
-        id: 'f_' + crypto.randomBytes(4).toString('hex'),
+        id,
         type: 'task',
         mask: '🎭 Secret Santa',
         targetId: target ? target.id : 'all',
@@ -332,11 +334,13 @@ const server = http.createServer(async (req, res) => {
         text: cleanText,
         status: 'Pending',
         deadline,
+        deleteHash: sha256(deleteSecret),
         createdAt: new Date().toISOString(),
         reactions: { fire: 0, laugh: 0, clap: 0 },
         reactedBy: {},
         replies: []
       });
+      createdMeta = { createdId: id, deleteSecret };
     } else {
       const randomMask = MASKS[crypto.randomInt(0, MASKS.length)];
       const id = 'f_' + crypto.randomBytes(4).toString('hex');
@@ -417,9 +421,8 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, sanitizeStateForMember(member));
   }
 
-  // Delete a feed item:
-  // - Task: ONLY the assigned target player can remove it
-  // - Chat: ONLY the sender (via secret receipt) can delete for everyone
+  // Delete a feed item (Task or Chat):
+  // ONLY the original sender (via secret receipt) can delete it for everyone
   if (req.method === 'DELETE' && pathname.startsWith('/api/feed/')) {
     const member = getMemberByToken(token);
     if (!member) return sendJson(res, 403, { error: 'Unauthorized' });
@@ -427,15 +430,9 @@ const server = http.createServer(async (req, res) => {
     const item = state.feed.find(f => f.id === id);
     if (!item) return sendJson(res, 404, { error: 'Item not found' });
 
-    if (item.type === 'task') {
-      if (item.targetId && item.targetId !== 'all' && item.targetId !== member.id) {
-        return sendJson(res, 403, { error: `Only ${item.targetName} can remove this task` });
-      }
-    } else {
-      const secret = req.headers['x-delete-secret'] || '';
-      if (!item.deleteHash || !secret || sha256(secret) !== item.deleteHash) {
-        return sendJson(res, 403, { error: 'Only the sender can delete this message for everyone' });
-      }
+    const secret = req.headers['x-delete-secret'] || '';
+    if (!item.deleteHash || !secret || sha256(secret) !== item.deleteHash) {
+      return sendJson(res, 403, { error: 'Only the sender can remove this' });
     }
 
     state.feed = state.feed.filter(f => f.id !== id);
