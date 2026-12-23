@@ -5,5 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
+  },
+  "dependencies": {
+    "web-push": "^4.0.0"
   }
 }

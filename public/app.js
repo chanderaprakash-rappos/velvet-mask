@@ -83,6 +83,39 @@ function updateNotifyBtn() {
   }
 }
 
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
+}
+
+async function subscribeWebPush() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker.ready;
+    const keyUrl = token ? `/api/push/key?token=${encodeURIComponent(token)}` : '/api/push/key';
+    const keyRes = await fetch(keyUrl);
+    if (!keyRes.ok) return;
+    const { publicKey } = await keyRes.json();
+    if (!publicKey) return;
+
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey)
+      });
+    }
+    await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ subscription: sub })
+    });
+  } catch (_) {}
+}
+
 document.getElementById('notifyBtn').addEventListener('click', async () => {
   if (typeof Notification === 'undefined') {
     showToast('Pop-up notifications not supported on this browser');
@@ -91,8 +124,9 @@ document.getElementById('notifyBtn').addEventListener('click', async () => {
   const perm = await Notification.requestPermission();
   updateNotifyBtn();
   if (perm === 'granted') {
-    showToast('🔔 Pop-up notifications enabled!');
-    sendOsNotification('Secret Santa · Velvet Mask', 'You will now get pop-up alerts for new tasks and messages!');
+    await subscribeWebPush();
+    showToast('🔔 Mobile & Web pop-up alerts enabled!');
+    sendOsNotification('Secret Santa · Velvet Mask', 'You will now get pop-up alerts even when the app is closed!');
   } else {
     showToast('Notifications blocked in browser settings');
   }
@@ -642,4 +676,5 @@ setInterval(() => {
 }, 8000);
 
 updateNotifyBtn();
+if (alertsEnabled) subscribeWebPush();
 fetchState();

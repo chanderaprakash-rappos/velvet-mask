@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
+let webpush = null;
+try { webpush = require('web-push'); } catch (_) {}
 
 const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
@@ -92,6 +94,54 @@ function loadData() {
 
 let state = loadData();
 const sseClients = new Set();
+
+function ensurePushSetup() {
+  if (!webpush) return;
+  let changed = false;
+  if (!state.vapidKeys || !state.vapidKeys.publicKey || !state.vapidKeys.privateKey) {
+    state.vapidKeys = webpush.generateVAPIDKeys();
+    changed = true;
+  }
+  if (!Array.isArray(state.pushSubscriptions)) {
+    state.pushSubscriptions = [];
+    changed = true;
+  }
+  if (changed) saveData();
+  webpush.setVapidDetails('mailto:host@velvetmask.app', state.vapidKeys.publicKey, state.vapidKeys.privateKey);
+}
+ensurePushSetup();
+
+async function sendWebPushForFeedItem(senderId, item) {
+  if (!webpush || !state.pushSubscriptions?.length) return;
+  const isEveryone = item.type === 'task' && item.targetId === 'all';
+  const recipients = state.pushSubscriptions.filter(sub => {
+    if (item.type === 'task') {
+      return isEveryone ? sub.memberId !== senderId : sub.memberId === item.targetId;
+    }
+    return sub.memberId !== senderId;
+  });
+  if (!recipients.length) return;
+
+  const title = item.type === 'task'
+    ? (isEveryone ? '🎯 Secret Santa task for Everyone!' : `🎯 Secret Santa task for ${item.targetName}!`)
+    : '💬 New Secret Santa message';
+  const payload = JSON.stringify({ title, body: item.text, url: '/' });
+
+  const deadEndpoints = new Set();
+  await Promise.all(recipients.map(async (sub) => {
+    try {
+      await webpush.sendNotification(sub.subscription, payload);
+    } catch (err) {
+      if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+        deadEndpoints.add(sub.subscription.endpoint);
+      }
+    }
+  }));
+  if (deadEndpoints.size > 0) {
+    state.pushSubscriptions = state.pushSubscriptions.filter(s => !deadEndpoints.has(s.subscription.endpoint));
+    saveData();
+  }
+}
 
 function saveData() {
   fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2));
@@ -185,6 +235,27 @@ const server = http.createServer(async (req, res) => {
     sseClients.add(res);
     req.on('close', () => sseClients.delete(res));
     return;
+  }
+
+  if (req.method === 'GET' && pathname === '/api/push/key') {
+    const member = getMemberByToken(token);
+    if (!member) return sendJson(res, 403, { error: 'Unauthorized' });
+    return sendJson(res, 200, { publicKey: state.vapidKeys?.publicKey || null });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/push/subscribe') {
+    const member = getMemberByToken(token);
+    if (!member) return sendJson(res, 403, { error: 'Unauthorized' });
+    const { subscription } = await readBody(req);
+    if (!subscription || !subscription.endpoint) {
+      return sendJson(res, 400, { error: 'Invalid push subscription' });
+    }
+    state.pushSubscriptions = (state.pushSubscriptions || []).filter(
+      s => s.subscription?.endpoint !== subscription.endpoint
+    );
+    state.pushSubscriptions.push({ memberId: member.id, subscription });
+    saveData();
+    return sendJson(res, 201, { ok: true });
   }
 
   if (req.method === 'GET' && pathname === '/api/state') {
@@ -286,6 +357,8 @@ const server = http.createServer(async (req, res) => {
 
     saveData();
     broadcastUpdate();
+    const latestItem = state.feed[state.feed.length - 1];
+    if (latestItem) sendWebPushForFeedItem(member.id, latestItem).catch(() => {});
     return sendJson(res, 201, { ...sanitizeStateForMember(member), ...createdMeta });
   }
 
